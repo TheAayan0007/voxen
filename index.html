@@ -1440,24 +1440,41 @@ function saveSettings() {
 }
 
 function syncSettingsUI() {
-  const s = id => document.getElementById(id);
-  s('sWords').value    = cfg.wordsPerPhrase;  s('sWordsVal').textContent    = cfg.wordsPerPhrase;
-  s('sRepeats').value  = cfg.repeatTimes;     s('sRepeatsVal').textContent  = cfg.repeatTimes;
-  s('sPauseBetween').value = cfg.pauseBetweenRepeats; s('sPauseBetweenVal').textContent = cfg.pauseBetweenRepeats + 's';
-  s('sNextPhrase').value   = cfg.pauseAfterPhrase;    s('sNextPhraseVal').textContent   = cfg.pauseAfterPhrase + 's';
-  s('sComma').value    = cfg.commaPause;      s('sCommaVal').textContent    = cfg.commaPause + 's';
-  s('sRate').value     = cfg.rate;            s('sRateVal').textContent     = cfg.rate;
-  s('sPitch').value    = cfg.pitch;           s('sPitchVal').textContent    = cfg.pitch;
+  function setSlider(sliderId, value, suffix) {
+    const slider = document.getElementById(sliderId);
+    if (slider) slider.value = value;
+    const valId = sliderId + 'Val';
+    let valEl = document.getElementById(valId);
+    // If the element was replaced by an input during inline edit, recreate it
+    if (!valEl || valEl.tagName === 'INPUT') {
+      const span = document.createElement('span');
+      span.className = 'setting-val';
+      span.id = valId;
+      if (valEl) valEl.replaceWith(span);
+      valEl = span;
+    }
+    valEl.textContent = suffix ? value + suffix : value;
+  }
+  setSlider('sWords',        cfg.wordsPerPhrase,      '');
+  setSlider('sRepeats',      cfg.repeatTimes,         '');
+  setSlider('sPauseBetween', cfg.pauseBetweenRepeats, 's');
+  setSlider('sNextPhrase',   cfg.pauseAfterPhrase,    's');
+  setSlider('sComma',        cfg.commaPause,          's');
+  setSlider('sRate',         cfg.rate,                '');
+  setSlider('sPitch',        cfg.pitch,               '');
   buildVoiceCards();
+  // Re-attach double-click handlers after sync (elements may have been recreated)
+  initEditableVals();
 }
 
-// Live slider updates
+// Live slider updates — look up val element fresh each time (double-click edit replaces the node)
 ['sWords','sRepeats','sPauseBetween','sNextPhrase','sComma','sRate','sPitch'].forEach(id => {
   const el = document.getElementById(id);
-  const val = document.getElementById(id + 'Val');
+  const suffix = ['sPauseBetween','sNextPhrase','sComma'].includes(id) ? 's' : '';
   el.addEventListener('input', () => {
     const v = parseFloat(el.value);
-    val.textContent = ['sPauseBetween','sNextPhrase','sComma'].includes(id) ? v + 's' : v;
+    const val = document.getElementById(id + 'Val');
+    if (val) val.textContent = suffix ? v + suffix : v;
   });
 });
 
@@ -1569,6 +1586,8 @@ document.getElementById('historyModal').addEventListener('click', (e) => {
 // ─── Double-click setting values to edit inline ────────────────────────────────
 function makeSettingValEditable(valId, sliderId, suffix, min, max, step) {
   const valEl = document.getElementById(valId);
+  if (!valEl || valEl.dataset.editable === '1') return; // already set up
+  valEl.dataset.editable = '1';
   valEl.title = 'Double-click to type a value';
   valEl.addEventListener('dblclick', () => {
     const current = parseFloat(document.getElementById(sliderId).value);
@@ -1583,7 +1602,6 @@ function makeSettingValEditable(valId, sliderId, suffix, min, max, step) {
       let v = parseFloat(input.value);
       if (isNaN(v)) v = current;
       v = Math.min(max, Math.max(min, v));
-      // round to step precision
       const dec = (step.toString().split('.')[1] || '').length;
       v = parseFloat(v.toFixed(dec));
       document.getElementById(sliderId).value = v;
@@ -1595,7 +1613,7 @@ function makeSettingValEditable(valId, sliderId, suffix, min, max, step) {
       makeSettingValEditable(valId, sliderId, suffix, min, max, step);
     }
     input.addEventListener('blur', commit);
-    input.addEventListener('keydown', e => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') { input.value = current; commit(); } });
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); commit(); } if (e.key === 'Escape') { input.value = current; commit(); } });
   });
 }
 
