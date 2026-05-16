@@ -1,0 +1,1618 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Voxen – Precision Dictation</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #080810;
+    --bg2: #0d0d18;
+    --bg3: #12121e;
+    --card: #14141f;
+    --card2: #18182a;
+    --border: rgba(255,255,255,0.06);
+    --border2: rgba(255,255,255,0.11);
+    --gold: #c9963a;
+    --gold2: #e8b96a;
+    --gold3: #f5d08a;
+    --goldglow: rgba(201,150,58,0.15);
+    --teal: #38bfa8;
+    --teal2: #4dd9c0;
+    --tealg: rgba(56,191,168,0.12);
+    --purple: #7c5ce8;
+    --text: #ede9e1;
+    --text2: #938e82;
+    --text3: #5c5850;
+    --active: #e8d5a3;
+    --highlight: rgba(201,150,58,0.28);
+    --spoken: rgba(56,191,168,0.22);
+    --radius: 14px;
+    --radius2: 20px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── Animated background ── */
+  .bg-canvas {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    overflow: hidden;
+  }
+  .orb {
+    position: absolute; border-radius: 50%;
+    filter: blur(80px); opacity: 0.18; animation: drift 18s ease-in-out infinite;
+  }
+  .orb1 { width:600px; height:600px; background:radial-gradient(circle, #c9963a, #7c3aed); top:-160px; left:-160px; animation-delay:0s; opacity:0.12; }
+  .orb2 { width:480px; height:480px; background:radial-gradient(circle, #38bfa8, #1a6aff); bottom:-120px; right:-120px; animation-delay:-9s; opacity:0.10; }
+  .orb3 { width:360px; height:360px; background:radial-gradient(circle, #7c5ce8, #c9963a); top:38%; left:55%; animation-delay:-5s; opacity:0.08; }
+
+  @keyframes drift {
+    0%,100% { transform: translate(0,0) scale(1); }
+    33% { transform: translate(40px,-30px) scale(1.08); }
+    66% { transform: translate(-20px,40px) scale(0.94); }
+  }
+
+  /* Grid lines */
+  .grid-overlay {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, black 40%, transparent 100%);
+  }
+
+  /* ── Layout ── */
+  .app { position: relative; z-index: 1; min-height: 100vh; display: flex; flex-direction: column; }
+
+  header {
+    padding: 22px 48px;
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(24px);
+    background: rgba(8,8,16,0.7);
+    position: sticky; top: 0; z-index: 100;
+  }
+
+  .logo {
+    display: flex; align-items: center; gap: 14px;
+  }
+  .logo-icon {
+    width: 42px; height: 42px; border-radius: 11px;
+    background: linear-gradient(145deg, #1a1428, #0d0d1a);
+    border: 1px solid rgba(201,150,58,0.3);
+    display: flex; align-items: center; justify-content: center;
+    position: relative;
+    box-shadow: 0 0 0 1px rgba(201,150,58,0.08), 0 0 28px rgba(201,150,58,0.18), inset 0 1px 0 rgba(255,255,255,0.06);
+  }
+  .logo-icon svg { width: 22px; height: 22px; }
+  .logo-text {
+    font-family: 'Playfair Display', serif;
+    font-size: 21px; font-weight: 700; letter-spacing: -0.01em;
+    background: linear-gradient(110deg, var(--gold3) 0%, var(--gold2) 45%, var(--teal2) 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .logo-sub { font-size: 10px; color: var(--text3); letter-spacing: 0.16em; text-transform: uppercase; margin-top: 1px; }
+
+  .header-right { display: flex; align-items: center; gap: 12px; }
+
+  .btn-settings {
+    background: var(--card); border: 1px solid var(--border2);
+    color: var(--text2); padding: 8px 18px; border-radius: 10px;
+    font-family: 'DM Sans', sans-serif; font-size: 13px; cursor: pointer;
+    transition: all 0.2s; display: flex; align-items: center; gap: 7px;
+  }
+  .btn-settings:hover { border-color: var(--gold); color: var(--gold); }
+
+  /* ── Main ── */
+  main {
+    flex: 1; display: flex; flex-direction: column; align-items: center;
+    padding: 48px 24px;
+    gap: 32px;
+  }
+
+  .hero-text {
+    text-align: center;
+    animation: fadeUp 0.7s ease both;
+  }
+  @keyframes fadeUp {
+    from { opacity:0; transform: translateY(20px); }
+    to   { opacity:1; transform: translateY(0); }
+  }
+
+  .hero-text h1 {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(30px, 4.5vw, 50px);
+    font-weight: 900; line-height: 1.08;
+    background: linear-gradient(135deg, #f5f0e8 20%, var(--gold3) 55%, var(--teal2));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    margin-bottom: 14px;
+  }
+  .hero-text p {
+    font-size: 16px; color: var(--text2); max-width: 480px; margin: 0 auto;
+    line-height: 1.6;
+  }
+
+  /* ── Input area ── */
+  .input-panel {
+    width: 100%; max-width: 800px;
+    background: var(--card);
+    border: 1px solid var(--border2);
+    border-radius: var(--radius2);
+    overflow: hidden;
+    box-shadow: 0 0 60px rgba(0,0,0,0.4);
+    animation: fadeUp 0.7s 0.1s ease both;
+    transition: border-color 0.3s;
+  }
+  .input-panel:focus-within { border-color: rgba(212,168,67,0.4); }
+
+  .input-label {
+    padding: 16px 24px 0;
+    font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--text3);
+  }
+
+  textarea#dictText {
+    width: 100%; min-height: 180px;
+    background: transparent; border: none; outline: none; resize: none;
+    padding: 12px 24px 20px;
+    font-family: 'DM Mono', monospace; font-size: 16px;
+    color: var(--text); line-height: 1.7;
+    caret-color: var(--gold2);
+  }
+  textarea#dictText::placeholder { color: var(--text3); }
+
+  .input-footer {
+    padding: 12px 20px;
+    border-top: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px;
+  }
+  .word-count { font-size: 12px; color: var(--text3); }
+
+  /* ── Controls ── */
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+
+  .btn {
+    border: none; cursor: pointer; border-radius: 12px;
+    font-family: 'DM Sans', sans-serif; font-weight: 500;
+    transition: all 0.2s; display: flex; align-items: center; gap: 8px;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--gold), #b8892e);
+    color: #1a1000; padding: 14px 32px; font-size: 15px; border-radius: 14px;
+    box-shadow: 0 0 30px rgba(212,168,67,0.25);
+  }
+  .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 4px 40px rgba(212,168,67,0.4); }
+  .btn-primary:active { transform: scale(0.97); }
+  .btn-primary:disabled { opacity: 0.45; transform: none; cursor: not-allowed; }
+
+  .btn-secondary {
+    background: var(--card2); border: 1px solid var(--border2);
+    color: var(--text2); padding: 14px 24px; font-size: 14px; border-radius: 14px;
+  }
+  .btn-secondary:hover { border-color: var(--teal); color: var(--teal); }
+  .btn-secondary.active { background: var(--tealg); border-color: var(--teal); color: var(--teal); }
+  .btn-secondary:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .btn-danger {
+    background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.25);
+    color: #f87171; padding: 14px 24px; font-size: 14px; border-radius: 14px;
+  }
+  .btn-danger:hover { background: rgba(239,68,68,0.2); }
+  .btn-danger:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  /* ── Status display ── */
+  .status-panel {
+    width: 100%; max-width: 800px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius2);
+    padding: 28px 32px;
+    animation: fadeUp 0.7s 0.2s ease both;
+  }
+
+  .status-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 20px;
+  }
+  .status-title { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text3); }
+  .status-badges { display: flex; gap: 8px; }
+
+  .badge {
+    padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 500;
+  }
+  .badge-idle { background: rgba(107,103,96,0.2); color: var(--text3); border: 1px solid var(--border); }
+  .badge-speaking { background: rgba(212,168,67,0.15); color: var(--gold2); border: 1px solid rgba(212,168,67,0.3); animation: pulse 1.2s ease infinite; }
+  .badge-paused { background: rgba(45,212,191,0.1); color: var(--teal); border: 1px solid rgba(45,212,191,0.3); }
+  @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.5; } }
+
+  /* Current phrase display */
+  .phrase-display {
+    min-height: 72px; margin-bottom: 20px;
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  }
+
+  .word-token {
+    display: inline-flex; align-items: center;
+    font-family: 'Playfair Display', serif;
+    font-size: 28px; font-weight: 700; color: var(--text3);
+    transition: all 0.3s; border-radius: 8px; padding: 2px 6px;
+    cursor: default;
+  }
+  .word-token.spoken { color: var(--text2); }
+  .word-token.current {
+    color: var(--gold2); background: var(--goldglow);
+    transform: scale(1.08);
+    animation: wordPop 0.3s ease;
+  }
+  @keyframes wordPop {
+    0% { transform: scale(0.9); opacity:0.5; }
+    60% { transform: scale(1.12); }
+    100% { transform: scale(1.08); }
+  }
+  .word-token.done { color: var(--teal); }
+
+  /* Progress bar */
+  .progress-section { margin-bottom: 20px; }
+  .progress-labels {
+    display: flex; justify-content: space-between;
+    font-size: 12px; color: var(--text3); margin-bottom: 8px;
+  }
+  .progress-bar {
+    height: 4px; background: rgba(255,255,255,0.06); border-radius: 2px; overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%; border-radius: 2px;
+    background: linear-gradient(90deg, var(--gold), var(--teal));
+    transition: width 0.4s ease; width: 0%;
+  }
+
+  /* Repeat indicator */
+  .repeat-indicator {
+    display: flex; align-items: center; gap: 8px;
+  }
+  .repeat-dots { display: flex; gap: 6px; }
+  .repeat-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--border2); transition: all 0.3s;
+  }
+  .repeat-dot.done { background: var(--teal); }
+  .repeat-dot.active { background: var(--gold2); animation: pulse 1s infinite; }
+  .repeat-label { font-size: 12px; color: var(--text3); }
+
+  /* ── Waveform animation ── */
+  .wave-container {
+    display: flex; align-items: center; gap: 3px;
+    height: 32px; margin-left: auto;
+  }
+  .wave-bar {
+    width: 3px; background: var(--gold); border-radius: 2px;
+    animation: wave 0.8s ease-in-out infinite;
+    height: 8px;
+  }
+  .wave-bar:nth-child(1) { animation-delay: 0s; }
+  .wave-bar:nth-child(2) { animation-delay: 0.1s; }
+  .wave-bar:nth-child(3) { animation-delay: 0.2s; }
+  .wave-bar:nth-child(4) { animation-delay: 0.3s; }
+  .wave-bar:nth-child(5) { animation-delay: 0.4s; }
+  .wave-container.silent .wave-bar { animation-play-state: paused; height: 4px; background: var(--text3); }
+
+  @keyframes wave {
+    0%,100% { height: 8px; }
+    50% { height: 26px; }
+  }
+
+  /* ── Countdown ring ── */
+  .countdown-wrap {
+    display: flex; align-items: center; justify-content: center;
+    gap: 16px; margin-top: 8px;
+  }
+  .countdown-ring {
+    position: relative; width: 56px; height: 56px; display: none;
+  }
+  .countdown-ring.visible { display: block; }
+  .countdown-ring svg { transform: rotate(-90deg); }
+  .countdown-ring circle {
+    fill: none; stroke-width: 3;
+  }
+  .ring-bg { stroke: var(--border2); }
+  .ring-fill { stroke: var(--teal); stroke-linecap: round; stroke-dasharray: 151; stroke-dashoffset: 0; transition: stroke-dashoffset 0.1s linear; }
+  .countdown-num {
+    position: absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    font-size: 16px; font-weight: 600; color: var(--teal);
+  }
+  .countdown-text { font-size: 13px; color: var(--text2); }
+
+  /* ── Settings modal ── */
+  .modal-overlay {
+    position: fixed; inset: 0; z-index: 200;
+    background: rgba(0,0,0,0.75); backdrop-filter: blur(8px);
+    display: none; align-items: center; justify-content: center; padding: 24px;
+  }
+  .modal-overlay.open { display: flex; }
+
+  .modal {
+    background: var(--card);
+    border: 1px solid var(--border2);
+    border-radius: var(--radius2);
+    width: 100%; max-width: 560px;
+    max-height: 90vh; overflow-y: auto;
+    animation: slideUp 0.3s ease;
+  }
+  @keyframes slideUp {
+    from { opacity:0; transform: translateY(30px); }
+    to   { opacity:1; transform: translateY(0); }
+  }
+
+  .modal-header {
+    padding: 24px 28px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .modal-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 20px; font-weight: 700;
+    background: linear-gradient(90deg, var(--gold2), var(--teal));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .modal-close {
+    background: none; border: 1px solid var(--border);
+    color: var(--text2); width: 32px; height: 32px;
+    border-radius: 8px; cursor: pointer; font-size: 18px;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s;
+  }
+  .modal-close:hover { border-color: var(--text2); color: var(--text); }
+
+  .modal-body { padding: 24px 28px; display: flex; flex-direction: column; gap: 24px; }
+
+  .setting-group { }
+  .setting-group-title {
+    font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--gold); margin-bottom: 14px; padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .setting-row {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 16px; gap: 16px;
+  }
+  .setting-label { font-size: 14px; color: var(--text2); flex: 1; }
+  .setting-desc { font-size: 11px; color: var(--text3); margin-top: 2px; }
+  .setting-control { display: flex; align-items: center; gap: 10px; }
+
+  .setting-slider {
+    -webkit-appearance: none; width: 140px; height: 4px;
+    background: var(--border2); border-radius: 2px; outline: none; cursor: pointer;
+  }
+  .setting-slider::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
+    background: var(--gold); cursor: pointer;
+    box-shadow: 0 0 10px rgba(212,168,67,0.5);
+  }
+  .setting-val {
+    font-size: 14px; font-weight: 600; color: var(--gold2);
+    min-width: 28px; text-align: right; font-family: 'DM Mono', monospace;
+  }
+
+  .setting-select {
+    background: var(--bg3); border: 1px solid var(--border2);
+    color: var(--text); padding: 8px 14px; border-radius: 10px;
+    font-family: 'DM Sans', sans-serif; font-size: 13px;
+    outline: none; cursor: pointer;
+  }
+
+  .voice-cards {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px;
+  }
+  .voice-card {
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: 12px; padding: 14px; cursor: pointer; transition: all 0.2s;
+    text-align: center;
+  }
+  .voice-card:hover { border-color: var(--border2); }
+  .voice-card.selected { border-color: var(--gold); background: var(--goldglow); }
+  .voice-card .vc-icon { font-size: 24px; margin-bottom: 6px; }
+  .voice-card .vc-name { font-size: 13px; font-weight: 500; color: var(--text); }
+  .voice-card .vc-sub { font-size: 11px; color: var(--text3); margin-top: 2px; }
+
+  .modal-footer {
+    padding: 16px 28px 24px;
+    display: flex; gap: 10px; justify-content: flex-end;
+  }
+  .btn-save {
+    background: linear-gradient(135deg, var(--gold), #b8892e);
+    color: #1a1000; padding: 10px 24px; border-radius: 10px;
+    font-family: 'DM Sans', sans-serif; font-weight: 600; font-size: 14px;
+    border: none; cursor: pointer; transition: all 0.2s;
+  }
+  .btn-save:hover { transform: translateY(-1px); }
+  .btn-cancel {
+    background: var(--bg3); border: 1px solid var(--border);
+    color: var(--text2); padding: 10px 20px; border-radius: 10px;
+    font-family: 'DM Sans', sans-serif; font-size: 14px;
+    cursor: pointer; transition: all 0.2s;
+  }
+  .btn-cancel:hover { border-color: var(--border2); color: var(--text); }
+  .btn-reset {
+    background: none; border: 1px solid rgba(239,68,68,0.2);
+    color: rgba(239,68,68,0.6); padding: 10px 18px; border-radius: 10px;
+    font-family: 'DM Sans', sans-serif; font-size: 13px;
+    cursor: pointer; transition: all 0.2s; margin-right: auto;
+  }
+  .btn-reset:hover { border-color: rgba(239,68,68,0.5); color: #f87171; background: rgba(239,68,68,0.06); }
+  .modal-footer { justify-content: space-between; }
+
+  /* ── Toast ── */
+  .toast {
+    position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%) translateY(80px);
+    background: var(--card2); border: 1px solid var(--border2);
+    padding: 12px 24px; border-radius: 12px;
+    font-size: 14px; color: var(--text);
+    transition: transform 0.4s ease;
+    z-index: 300; white-space: nowrap;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+
+  /* ── Quick stats bar ── */
+  .stats-bar {
+    width: 100%; max-width: 800px;
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    border-radius: 16px; overflow: hidden;
+    animation: fadeUp 0.7s 0.3s ease both;
+  }
+  .stat-cell {
+    background: var(--card); padding: 16px 20px; text-align: center;
+  }
+  .stat-val { font-size: 20px; font-weight: 600; color: var(--gold2); font-family: 'DM Mono', monospace; }
+  .stat-key { font-size: 11px; color: var(--text3); margin-top: 2px; letter-spacing: 0.05em; }
+
+  /* ── Typing cursor animation ── */
+  .typing-cursor {
+    display: inline-block; width: 2px; height: 1.1em;
+    background: var(--gold2); margin-left: 2px; vertical-align: -0.1em;
+    animation: blink 0.9s step-end infinite;
+  }
+  @keyframes blink { 0%,100% { opacity:1; } 50% { opacity:0; } }
+
+  /* ── Speed control bar ── */
+  .speed-bar {
+    width: 100%; max-width: 800px;
+    background: var(--card);
+    border: 1px solid var(--border2);
+    border-radius: var(--radius);
+    padding: 16px 24px;
+    display: flex; align-items: center; gap: 20px;
+    animation: fadeUp 0.7s 0.15s ease both;
+    flex-wrap: wrap;
+  }
+  .speed-label { font-size: 12px; color: var(--text3); letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+  .speed-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .speed-chip {
+    background: var(--bg3); border: 1px solid var(--border2);
+    color: var(--text2); padding: 6px 14px; border-radius: 8px;
+    font-size: 13px; font-weight: 500; cursor: pointer;
+    font-family: 'DM Mono', monospace; transition: all 0.18s;
+  }
+  .speed-chip:hover { border-color: var(--gold); color: var(--gold); }
+  .speed-chip.active { background: var(--goldglow); border-color: var(--gold); color: var(--gold2); }
+  .speed-divider { width: 1px; height: 28px; background: var(--border); flex-shrink: 0; }
+  .speed-slider-wrap { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 140px; }
+  .speed-slider {
+    -webkit-appearance: none; flex: 1; height: 4px;
+    background: var(--border2); border-radius: 2px; outline: none; cursor: pointer;
+  }
+  .speed-slider::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
+    background: var(--gold); cursor: pointer; box-shadow: 0 0 10px rgba(212,168,67,0.5);
+  }
+  .speed-current { font-size: 14px; font-weight: 700; color: var(--gold2); font-family: 'DM Mono', monospace; min-width: 36px; text-align: right; }
+
+  /* ── Nav buttons ── */
+  .btn-nav {
+    background: var(--card2); border: 1px solid var(--border2);
+    color: var(--text2); width: 44px; height: 44px;
+    border-radius: 12px; font-size: 18px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s; font-family: 'DM Sans', sans-serif;
+  }
+  .btn-nav:hover:not(:disabled) { border-color: var(--teal); color: var(--teal); background: var(--tealg); }
+  .btn-nav:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  /* ── History entries ── */
+  .history-entry {
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: 12px; padding: 16px 18px;
+    transition: border-color 0.2s;
+  }
+  .history-entry:hover { border-color: var(--border2); }
+  .history-meta {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 10px; flex-wrap: wrap; gap: 8px;
+  }
+  .history-date { font-size: 12px; color: var(--text3); font-family: 'DM Mono', monospace; }
+  .history-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+  .history-badge {
+    font-size: 11px; padding: 2px 9px; border-radius: 20px;
+    background: var(--goldglow); border: 1px solid rgba(201,150,58,0.2); color: var(--gold2);
+    font-family: 'DM Mono', monospace;
+  }
+  .history-badge.teal { background: var(--tealg); border-color: rgba(56,191,168,0.2); color: var(--teal2); }
+  .history-text {
+    font-size: 13px; color: var(--text2); line-height: 1.6;
+    max-height: 60px; overflow: hidden; position: relative;
+    font-family: 'DM Mono', monospace;
+  }
+  .history-text::after {
+    content: ''; position: absolute; bottom: 0; left: 0; right: 0;
+    height: 24px; background: linear-gradient(transparent, var(--bg3));
+  }
+  .history-del {
+    background: none; border: none; color: var(--text3);
+    cursor: pointer; font-size: 16px; padding: 2px 6px;
+    border-radius: 6px; transition: all 0.15s;
+  }
+  .history-del:hover { color: #f87171; background: rgba(239,68,68,0.1); }
+
+  /* ── Editable setting val ── */
+  .setting-val {
+    font-size: 14px; font-weight: 600; color: var(--gold2);
+    min-width: 28px; text-align: right; font-family: 'DM Mono', monospace;
+    cursor: pointer; border-radius: 4px; padding: 1px 4px;
+    transition: background 0.15s;
+  }
+  .setting-val:hover { background: var(--goldglow); }
+  .setting-val-input {
+    width: 54px; background: var(--bg3); border: 1px solid var(--gold);
+    color: var(--gold2); font-size: 13px; font-family: 'DM Mono', monospace;
+    border-radius: 6px; padding: 2px 6px; outline: none; text-align: center;
+  }
+
+  /* ── Grain overlay ── */
+  body::after {
+    content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    opacity: 0.03; mix-blend-mode: overlay;
+  }
+
+  @media (max-width: 640px) {
+    header { padding: 16px 20px; }
+    main { padding: 28px 16px; }
+    .word-token { font-size: 22px; }
+    .stats-bar { grid-template-columns: 1fr 1fr; }
+    .voice-cards { grid-template-columns: 1fr; }
+    .setting-slider { width: 100px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="bg-canvas">
+  <div class="orb orb1"></div>
+  <div class="orb orb2"></div>
+  <div class="orb orb3"></div>
+</div>
+<div class="grid-overlay"></div>
+
+<div class="app">
+  <header>
+    <div class="logo">
+      <div class="logo-icon">
+        <svg viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <polygon points="11,2 20,7 20,15 11,20 2,15 2,7" stroke="url(#lg1)" stroke-width="1.4" fill="none"/>
+          <polygon points="11,6 16,9 16,13 11,16 6,13 6,9" stroke="url(#lg2)" stroke-width="1" fill="rgba(201,150,58,0.08)"/>
+          <circle cx="11" cy="11" r="2" fill="url(#lg3)"/>
+          <defs>
+            <linearGradient id="lg1" x1="2" y1="2" x2="20" y2="20" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#e8b96a"/>
+              <stop offset="100%" stop-color="#38bfa8"/>
+            </linearGradient>
+            <linearGradient id="lg2" x1="6" y1="6" x2="16" y2="16" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#c9963a"/>
+              <stop offset="100%" stop-color="#4dd9c0"/>
+            </linearGradient>
+            <radialGradient id="lg3" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#f5d08a"/>
+              <stop offset="100%" stop-color="#c9963a"/>
+            </radialGradient>
+          </defs>
+        </svg>
+      </div>
+      <div>
+        <div class="logo-text">Voxen</div>
+        <div class="logo-sub">Precision Dictation</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <button class="btn-settings" onclick="openHistory()">◷ History</button>
+      <button class="btn-settings" onclick="openSettings()">⊹ Settings</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="hero-text">
+      <h1>Hear it. Write it. Master it.</h1>
+      <p>Paste your text and let Voxen read it aloud — phrase by phrase, at your pace, until every word is yours.</p>
+    </div>
+
+    <div class="input-panel">
+      <div class="input-label">Your dictation text</div>
+      <textarea id="dictText" placeholder="Type or paste text here…
+e.g. The quick brown fox jumps over the lazy dog. She sells seashells by the seashore."></textarea>
+      <div class="input-footer">
+        <span class="word-count" id="wordCount">0 words</span>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-secondary" onclick="clearText()" style="padding:8px 16px;font-size:13px;">Clear</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="btn-nav" id="btnPrev" onclick="prevPhrase()" disabled title="Previous phrase (←)">‹</button>
+      <button class="btn btn-primary" id="btnStart" onclick="startDictation()">▶ Start Dictation</button>
+      <button class="btn btn-secondary" id="btnPause" onclick="togglePause()" disabled>⏸ Pause</button>
+      <button class="btn btn-secondary" id="btnReplay" onclick="replayPhrase()" disabled>↩ Replay</button>
+      <button class="btn btn-danger" id="btnStop" onclick="stopDictation()" disabled>■ Stop</button>
+      <button class="btn-nav" id="btnNext" onclick="nextPhrase()" disabled title="Next phrase (→)">›</button>
+    </div>
+
+    <!-- Speed control bar -->
+    <div class="speed-bar">
+      <span class="speed-label">Speed</span>
+      <div class="speed-chips">
+        <button class="speed-chip" onclick="setSpeed(0.5)">0.5×</button>
+        <button class="speed-chip" onclick="setSpeed(0.75)">0.75×</button>
+        <button class="speed-chip active" onclick="setSpeed(1.0)">1×</button>
+        <button class="speed-chip" onclick="setSpeed(1.25)">1.25×</button>
+        <button class="speed-chip" onclick="setSpeed(1.5)">1.5×</button>
+        <button class="speed-chip" onclick="setSpeed(2.0)">2×</button>
+      </div>
+      <div class="speed-divider"></div>
+      <div class="speed-slider-wrap">
+        <input type="range" class="speed-slider" id="mainSpeedSlider" min="0.5" max="2.0" step="0.05" value="1.0" oninput="setSpeedFromSlider(this.value)">
+        <span class="speed-current" id="mainSpeedVal">1×</span>
+      </div>
+    </div>
+
+    <div class="status-panel">
+      <div class="status-header">
+        <span class="status-title">Status</span>
+        <div class="status-badges">
+          <span class="badge badge-idle" id="statusBadge">Idle</span>
+        </div>
+        <div class="wave-container silent" id="waveContainer">
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+          <div class="wave-bar"></div>
+        </div>
+      </div>
+
+      <div class="phrase-display" id="phraseDisplay">
+        <span class="word-token" style="font-size:16px;color:var(--text3);font-family:'DM Sans',sans-serif;">Press <strong style="color:var(--gold2)">Start Dictation</strong> to begin<span class="typing-cursor"></span></span>
+      </div>
+
+      <div class="progress-section">
+        <div class="progress-labels">
+          <span id="progressLabel">Ready</span>
+          <span id="progressPct">0%</span>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+        <div class="repeat-indicator">
+          <div class="repeat-dots" id="repeatDots"></div>
+          <span class="repeat-label" id="repeatLabel">Repeats</span>
+        </div>
+        <div class="countdown-wrap">
+          <div class="countdown-ring" id="countdownRing">
+            <svg width="56" height="56" viewBox="0 0 56 56">
+              <circle class="ring-bg" cx="28" cy="28" r="24"/>
+              <circle class="ring-fill" id="ringFill" cx="28" cy="28" r="24"/>
+            </svg>
+            <div class="countdown-num" id="countdownNum">3</div>
+          </div>
+          <span class="countdown-text" id="countdownText"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="stats-bar">
+      <div class="stat-cell"><div class="stat-val" id="stPhrases">0</div><div class="stat-key">Phrases done</div></div>
+      <div class="stat-cell"><div class="stat-val" id="stWords">0</div><div class="stat-key">Words spoken</div></div>
+      <div class="stat-cell"><div class="stat-val" id="stRepeats">0</div><div class="stat-key">Total repeats</div></div>
+      <div class="stat-cell"><div class="stat-val" id="stTime">0s</div><div class="stat-key">Elapsed time</div></div>
+    </div>
+  </main>
+</div>
+
+<!-- History Modal -->
+<div class="modal-overlay" id="historyModal">
+  <div class="modal" style="max-width:680px;">
+    <div class="modal-header">
+      <span class="modal-title">Dictation History</span>
+      <button class="modal-close" onclick="closeHistory()">✕</button>
+    </div>
+    <div class="modal-body" id="historyBody" style="gap:12px;max-height:60vh;overflow-y:auto;">
+      <p style="color:var(--text3);font-size:14px;text-align:center;padding:20px 0;">No sessions yet. Start a dictation to record history.</p>
+    </div>
+    <div class="modal-footer" style="justify-content:space-between;">
+      <button class="btn-reset" onclick="clearHistory()">✕ Clear all history</button>
+      <button class="btn-cancel" onclick="closeHistory()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div class="modal-overlay" id="settingsModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Settings</span>
+      <button class="modal-close" onclick="closeSettings()">✕</button>
+    </div>
+    <div class="modal-body">
+
+      <div class="setting-group">
+        <div class="setting-group-title">Voice</div>
+        <div class="voice-cards" id="voiceCards"></div>
+        <div class="setting-row" style="margin-top:14px;">
+          <div class="setting-label">
+            Speech rate
+            <div class="setting-desc">How fast the words are spoken</div>
+          </div>
+          <div class="setting-control">
+            <input type="range" class="setting-slider" id="sRate" min="0.5" max="1.5" step="0.05" value="0.85">
+            <span class="setting-val" id="sRateVal">0.85</span>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">
+            Pitch
+            <div class="setting-desc">Voice pitch adjustment</div>
+          </div>
+          <div class="setting-control">
+            <input type="range" class="setting-slider" id="sPitch" min="0.6" max="1.4" step="0.05" value="1.0">
+            <span class="setting-val" id="sPitchVal">1.0</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-group-title">Phrasing</div>
+        <div class="setting-row">
+          <div class="setting-label">
+            Words per phrase
+            <div class="setting-desc">How many words are read at once</div>
+          </div>
+          <div class="setting-control">
+            <input type="range" class="setting-slider" id="sWords" min="2" max="10" step="1" value="3">
+            <span class="setting-val" id="sWordsVal">3</span>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">
+            Repeat times
+            <div class="setting-desc">How many times each phrase is read · <span style="color:var(--gold);opacity:0.7;">double-click value to type</span></div>
+          </div>
+          <div class="setting-control">
+            <input type="range" class="setting-slider" id="sRepeats" min="1" max="20" step="1" value="1">
+            <span class="setting-val" id="sRepeatsVal">3</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-group-title">Timing</div>
+        <div class="setting-row">
+          <div class="setting-label">
+            Pause between repeats
+            <div class="setting-desc">Wait time after each reading (seconds)</div>
+          </div>
+          <div class="setting-control">
+            <input type="range" class="setting-slider" id="sPauseBetween" min="0.5" max="6" step="0.5" value="2">
+            <span class="setting-val" id="sPauseBetweenVal">2s</span>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">
+            Pause after phrase done
+            <div class="setting-desc">Wait before moving to next phrase (seconds)</div>
+          </div>
+          <div class="setting-control">
+            <input type="range" class="setting-slider" id="sNextPhrase" min="1" max="10" step="0.5" value="4">
+            <span class="setting-val" id="sNextPhraseVal">4s</span>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">
+            Comma pause
+            <div class="setting-desc">Extra pause when sentence has a comma</div>
+          </div>
+          <div class="setting-control">
+            <input type="range" class="setting-slider" id="sComma" min="0" max="3" step="0.5" value="1">
+            <span class="setting-val" id="sCommaVal">1s</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+    <div class="modal-footer">
+      <button class="btn-reset" onclick="resetSettings()">↺ Reset to defaults</button>
+      <div style="display:flex;gap:10px;">
+        <button class="btn-cancel" onclick="closeSettings()">Cancel</button>
+        <button class="btn-save" onclick="saveSettings()">Save Settings</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ─── Settings ───────────────────────────────────────────────────────────────
+const defaultSettings = {
+  wordsPerPhrase: 3,
+  repeatTimes: 1,
+  pauseBetweenRepeats: 2,
+  pauseAfterPhrase: 4,
+  commaPause: 1,
+  rate: 1.0,
+  pitch: 1.0,
+  voiceGender: 'female',
+  voiceName: ''
+};
+let cfg = { ...defaultSettings };
+
+function loadSettings() {
+  try {
+    const saved = localStorage.getItem('dictamaster_cfg');
+    if (saved) Object.assign(cfg, JSON.parse(saved));
+  } catch(e) {}
+}
+function saveToStorage() {
+  localStorage.setItem('dictamaster_cfg', JSON.stringify(cfg));
+}
+loadSettings();
+
+// ─── Voice selection ─────────────────────────────────────────────────────────
+let voices = [];
+let selectedVoice = null;
+
+// Indian-accented voice profiles (priority order)
+const indianFemaleKeywords = ['Heera','Neerja','Raveena','Aditi','Suniti','Hira','Swati','Kavya','female','Female'];
+const indianMaleKeywords   = ['Hemant','Dhruv','Rajan','Kalpana','Hindi Male','male','Male'];
+
+function loadVoices() {
+  voices = window.speechSynthesis.getVoices();
+  pickVoice();
+  buildVoiceCards();
+}
+
+function getIndianVoices() {
+  const indian = voices.filter(v =>
+    v.lang.startsWith('hi') ||
+    v.lang.startsWith('en-IN') ||
+    v.name.toLowerCase().includes('india') ||
+    v.name.toLowerCase().includes('hindi') ||
+    v.name.toLowerCase().includes('aditi') ||
+    v.name.toLowerCase().includes('heera') ||
+    v.name.toLowerCase().includes('raveena') ||
+    v.name.toLowerCase().includes('hemant')
+  );
+  return indian;
+}
+
+function pickVoice() {
+  const gender = cfg.voiceGender;
+  const keywords = gender === 'female' ? indianFemaleKeywords : indianMaleKeywords;
+
+  // Try exact saved voice
+  if (cfg.voiceName) {
+    const exact = voices.find(v => v.name === cfg.voiceName);
+    if (exact) { selectedVoice = exact; return; }
+  }
+
+  // Try Indian voices
+  const indian = getIndianVoices();
+  if (indian.length > 0) {
+    // Try to match gender within Indian voices
+    for (const kw of keywords) {
+      const match = indian.find(v => v.name.toLowerCase().includes(kw.toLowerCase()));
+      if (match) { selectedVoice = match; return; }
+    }
+    selectedVoice = indian[0];
+    return;
+  }
+
+  // Fallback to en-IN or en-GB
+  const enIN = voices.find(v => v.lang === 'en-IN');
+  if (enIN) { selectedVoice = enIN; return; }
+
+  const enGB = voices.find(v => v.lang === 'en-GB');
+  if (enGB) { selectedVoice = enGB; return; }
+
+  // Last resort: first English
+  selectedVoice = voices.find(v => v.lang.startsWith('en')) || voices[0] || null;
+}
+
+function buildVoiceCards() {
+  const container = document.getElementById('voiceCards');
+  const indian = getIndianVoices();
+  const pool = indian.length > 0 ? indian : voices.filter(v => v.lang.startsWith('en')).slice(0, 4);
+
+  const femaleVoice = pool.find(v =>
+    v.name.toLowerCase().includes('female') ||
+    ['aditi','heera','raveena','neerja'].some(k => v.name.toLowerCase().includes(k))
+  ) || pool[0];
+
+  const maleVoice = pool.find(v =>
+    v.name.toLowerCase().includes('male') ||
+    ['hemant','dhruv'].some(k => v.name.toLowerCase().includes(k)) &&
+    v !== femaleVoice
+  ) || pool[1] || pool[0];
+
+  const cards = [
+    { gender:'female', icon:'👩‍🏫', name:'Female Voice', sub: femaleVoice ? femaleVoice.name : 'System default', voice: femaleVoice },
+    { gender:'male',   icon:'👨‍🏫', name:'Male Voice',   sub: maleVoice ? maleVoice.name : 'System default',   voice: maleVoice   }
+  ];
+
+  container.innerHTML = '';
+  cards.forEach(c => {
+    const div = document.createElement('div');
+    div.className = 'voice-card' + (cfg.voiceGender === c.gender ? ' selected' : '');
+    div.innerHTML = `<div class="vc-icon">${c.icon}</div><div class="vc-name">${c.name}</div><div class="vc-sub">${c.sub}</div>`;
+    div.addEventListener('click', () => {
+      cfg.voiceGender = c.gender;
+      if (c.voice) cfg.voiceName = c.voice.name;
+      document.querySelectorAll('.voice-card').forEach(el => el.classList.remove('selected'));
+      div.classList.add('selected');
+      pickVoice();
+    });
+    container.appendChild(div);
+  });
+}
+
+speechSynthesis.onvoiceschanged = loadVoices;
+loadVoices();
+
+// ─── Text helpers ────────────────────────────────────────────────────────────
+const textArea = document.getElementById('dictText');
+
+textArea.addEventListener('input', () => {
+  const words = textArea.value.trim().split(/\s+/).filter(Boolean);
+  document.getElementById('wordCount').textContent = words.length + ' word' + (words.length !== 1 ? 's' : '');
+});
+
+function clearText() {
+  textArea.value = '';
+  document.getElementById('wordCount').textContent = '0 words';
+}
+
+// ─── State ───────────────────────────────────────────────────────────────────
+let phrases = [];
+let phraseIdx = 0;
+let repeatIdx = 0;
+let running = false;
+let paused = false;
+let stopped = false;
+let currentUtterance = null;
+let pauseTimer = null;
+let countdownInterval = null;
+let startTime = null;
+let timerInterval = null;
+let stats = { phrases: 0, words: 0, repeats: 0 };
+
+// ─── Build phrases ────────────────────────────────────────────────────────────
+function buildPhrases(text) {
+  // Split into sentences, then sub-phrase by wordsPerPhrase
+  const raw = text.trim().split(/(?<=[.?!])\s+|(?<=,)\s+/);
+  const allWords = [];
+  raw.forEach(seg => {
+    const words = seg.trim().split(/\s+/).filter(Boolean);
+    if (words.length) allWords.push(...words);
+  });
+
+  const n = cfg.wordsPerPhrase;
+  const result = [];
+  for (let i = 0; i < allWords.length; i += n) {
+    result.push(allWords.slice(i, i + n));
+  }
+  return result;
+}
+
+// ─── Dictation engine ────────────────────────────────────────────────────────
+function startDictation() {
+  const text = textArea.value.trim();
+  if (!text) { showToast('Please enter some text first!'); return; }
+
+  phrases = buildPhrases(text);
+  if (!phrases.length) return;
+
+  phraseIdx = 0;
+  repeatIdx = 0;
+  stats = { phrases: 0, words: 0, repeats: 0 };
+  running = true;
+  paused = false;
+  stopped = false;
+  startTime = Date.now();
+
+  document.getElementById('btnStart').disabled = true;
+  document.getElementById('btnPause').disabled = false;
+  document.getElementById('btnStop').disabled = false;
+  document.getElementById('btnReplay').disabled = false;
+  document.getElementById('btnPrev').disabled = false;
+  document.getElementById('btnNext').disabled = false;
+
+  setStatus('speaking');
+  startTimer();
+  saveHistorySession(text);
+  runPhrase();
+}
+
+function runPhrase() {
+  if (!running || stopped) return;
+  if (phraseIdx >= phrases.length) { finishDictation(); return; }
+
+  const phrase = phrases[phraseIdx];
+  repeatIdx = 0;
+  buildRepeatDots();
+  updateProgress();
+  speakPhrase(phrase);
+}
+
+function speakPhrase(phrase) {
+  if (!running || stopped) return;
+  if (paused) return;
+
+  showPhrase(phrase, -1);
+
+  const text = phrase.join(' ');
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.rate  = cfg.rate;
+  utter.pitch = cfg.pitch;
+  if (selectedVoice) utter.voice = selectedVoice;
+
+  currentUtterance = utter;
+  let wIdx = 0;
+
+  utter.onboundary = (e) => {
+    if (e.name === 'word') {
+      showPhrase(phrase, wIdx);
+      wIdx++;
+    }
+  };
+
+  utter.onend = () => {
+    if (stopped || !running) return;
+    stats.repeats++;
+    markRepeatDot(repeatIdx, 'done');
+    repeatIdx++;
+    updateStats();
+
+    const hasComma = text.includes(',');
+    const extraPause = hasComma ? cfg.commaPause * 1000 : 0;
+
+    if (repeatIdx < cfg.repeatTimes) {
+      // Pause between repeats, then repeat
+      markRepeatDot(repeatIdx, 'active');
+      setStatus('paused');
+      startCountdown(cfg.pauseBetweenRepeats + (extraPause/1000), 'Next repeat in…', () => {
+        if (!running || stopped) return;
+        setStatus('speaking');
+        speakPhrase(phrase);
+      });
+    } else {
+      // All repeats done → move to next phrase
+      stats.phrases++;
+      stats.words += phrase.length;
+      updateStats();
+      phraseIdx++;
+
+      setStatus('paused');
+      const totalPause = cfg.pauseAfterPhrase + extraPause / 1000;
+      startCountdown(totalPause, 'Next phrase in…', () => {
+        if (!running || stopped) return;
+        setStatus('speaking');
+        runPhrase();
+      });
+    }
+  };
+
+  utter.onerror = (e) => {
+    if (stopped) return;
+    console.warn('Speech error', e);
+  };
+
+  setWave(true);
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(utter);
+}
+
+function showPhrase(words, activeIdx) {
+  const container = document.getElementById('phraseDisplay');
+  container.innerHTML = '';
+  words.forEach((w, i) => {
+    const span = document.createElement('span');
+    span.className = 'word-token' + (i < activeIdx ? ' spoken' : i === activeIdx ? ' current' : '');
+    span.textContent = w;
+    container.appendChild(span);
+  });
+  // Progress label
+  document.getElementById('progressLabel').textContent =
+    `Phrase ${phraseIdx + 1} of ${phrases.length} · Repeat ${repeatIdx + 1} of ${cfg.repeatTimes}`;
+}
+
+// ─── Pause / Resume ───────────────────────────────────────────────────────────
+function togglePause() {
+  if (!running) return;
+  paused = !paused;
+  const btn = document.getElementById('btnPause');
+
+  if (paused) {
+    window.speechSynthesis.pause();
+    clearCountdown();
+    setStatus('paused');
+    btn.textContent = '▶ Resume';
+    btn.classList.add('active');
+  } else {
+    window.speechSynthesis.resume();
+    setStatus('speaking');
+    btn.textContent = '⏸ Pause';
+    btn.classList.remove('active');
+    // If countdown was in progress, restart from same phrase
+    if (!window.speechSynthesis.speaking) {
+      speakPhrase(phrases[phraseIdx]);
+    }
+  }
+}
+
+function replayPhrase() {
+  if (!running) return;
+  window.speechSynthesis.cancel();
+  clearCountdown();
+  repeatIdx = 0;
+  buildRepeatDots();
+  setStatus('speaking');
+  speakPhrase(phrases[phraseIdx]);
+}
+
+function nextPhrase() {
+  if (!running) return;
+  window.speechSynthesis.cancel();
+  clearCountdown();
+  if (phraseIdx + 1 < phrases.length) {
+    phraseIdx++;
+    repeatIdx = 0;
+    buildRepeatDots();
+    updateProgress();
+    setStatus('speaking');
+    speakPhrase(phrases[phraseIdx]);
+    showToast('→ Next phrase');
+  } else {
+    showToast('Already at last phrase');
+  }
+}
+
+function prevPhrase() {
+  if (!running) return;
+  window.speechSynthesis.cancel();
+  clearCountdown();
+  if (phraseIdx > 0) {
+    phraseIdx--;
+    repeatIdx = 0;
+    buildRepeatDots();
+    updateProgress();
+    setStatus('speaking');
+    speakPhrase(phrases[phraseIdx]);
+    showToast('← Previous phrase');
+  } else {
+    showToast('Already at first phrase');
+  }
+}
+
+// ─── Speed control ─────────────────────────────────────────────────────────────
+function setSpeed(val) {
+  cfg.rate = val;
+  document.getElementById('mainSpeedSlider').value = val;
+  document.getElementById('mainSpeedVal').textContent = val + '×';
+  // update active chip
+  document.querySelectorAll('.speed-chip').forEach(c => {
+    c.classList.toggle('active', parseFloat(c.textContent) === val);
+  });
+  // also sync settings slider
+  const sRate = document.getElementById('sRate');
+  if (sRate) { sRate.value = Math.min(1.5, Math.max(0.5, val)); document.getElementById('sRateVal').textContent = sRate.value; }
+  saveToStorage();
+}
+
+function setSpeedFromSlider(val) {
+  val = parseFloat(val);
+  cfg.rate = val;
+  const display = Number.isInteger(val) ? val + '×' : val.toFixed(2) + '×';
+  document.getElementById('mainSpeedVal').textContent = display;
+  // deactivate chips unless exact match
+  const snapValues = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+  document.querySelectorAll('.speed-chip').forEach((c, i) => {
+    c.classList.toggle('active', Math.abs(snapValues[i] - val) < 0.01);
+  });
+  saveToStorage();
+}
+
+function syncSpeedUI() {
+  const v = cfg.rate;
+  document.getElementById('mainSpeedSlider').value = v;
+  document.getElementById('mainSpeedVal').textContent = v + '×';
+  const snapValues = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+  document.querySelectorAll('.speed-chip').forEach((c, i) => {
+    c.classList.toggle('active', Math.abs(snapValues[i] - v) < 0.01);
+  });
+}
+
+function stopDictation() {
+  stopped = true;
+  running = false;
+  window.speechSynthesis.cancel();
+  clearCountdown();
+  stopTimer();
+  setStatus('idle');
+  setWave(false);
+
+  document.getElementById('btnStart').disabled = false;
+  document.getElementById('btnPause').disabled = true;
+  document.getElementById('btnStop').disabled = true;
+  document.getElementById('btnReplay').disabled = true;
+  document.getElementById('btnPrev').disabled = true;
+  document.getElementById('btnNext').disabled = true;
+  document.getElementById('btnPause').textContent = '⏸ Pause';
+  document.getElementById('btnPause').classList.remove('active');
+
+  document.getElementById('progressLabel').textContent = 'Stopped';
+  showToast('Dictation stopped.');
+}
+
+function finishDictation() {
+  running = false;
+  stopped = true;
+  stopTimer();
+  setStatus('idle');
+  setWave(false);
+
+  document.getElementById('btnStart').disabled = false;
+  document.getElementById('btnPause').disabled = true;
+  document.getElementById('btnStop').disabled = true;
+  document.getElementById('btnReplay').disabled = true;
+  document.getElementById('btnPrev').disabled = true;
+  document.getElementById('btnNext').disabled = true;
+  document.getElementById('btnPause').textContent = '⏸ Pause';
+  document.getElementById('btnPause').classList.remove('active');
+
+  document.getElementById('progressLabel').textContent = '✓ Dictation complete!';
+  document.getElementById('progressFill').style.width = '100%';
+  document.getElementById('progressPct').textContent = '100%';
+  showToast('🎉 Dictation complete! Great work!');
+
+  const container = document.getElementById('phraseDisplay');
+  container.innerHTML = '<span class="word-token done" style="font-size:20px;font-family:\'DM Sans\',sans-serif;">✓ All done! Well done!</span>';
+}
+
+// ─── UI helpers ───────────────────────────────────────────────────────────────
+function setStatus(s) {
+  const badge = document.getElementById('statusBadge');
+  badge.className = 'badge';
+  if (s === 'speaking') { badge.classList.add('badge-speaking'); badge.textContent = '🔊 Speaking'; }
+  else if (s === 'paused') { badge.classList.add('badge-paused'); badge.textContent = '⏸ Paused'; }
+  else { badge.classList.add('badge-idle'); badge.textContent = 'Idle'; }
+}
+
+function setWave(on) {
+  const wc = document.getElementById('waveContainer');
+  if (on) wc.classList.remove('silent');
+  else wc.classList.add('silent');
+}
+
+function updateProgress() {
+  const pct = phrases.length ? Math.round((phraseIdx / phrases.length) * 100) : 0;
+  document.getElementById('progressFill').style.width = pct + '%';
+  document.getElementById('progressPct').textContent = pct + '%';
+}
+
+function buildRepeatDots() {
+  const container = document.getElementById('repeatDots');
+  container.innerHTML = '';
+  for (let i = 0; i < cfg.repeatTimes; i++) {
+    const dot = document.createElement('div');
+    dot.className = 'repeat-dot' + (i === 0 ? ' active' : '');
+    dot.id = 'rdot_' + i;
+    container.appendChild(dot);
+  }
+  document.getElementById('repeatLabel').textContent = `Repeat 1 of ${cfg.repeatTimes}`;
+}
+
+function markRepeatDot(idx, state) {
+  const dot = document.getElementById('rdot_' + idx);
+  if (!dot) return;
+  dot.classList.remove('active', 'done');
+  if (state === 'done') dot.classList.add('done');
+  if (state === 'active') dot.classList.add('active');
+  document.getElementById('repeatLabel').textContent = `Repeat ${Math.min(idx + 2, cfg.repeatTimes)} of ${cfg.repeatTimes}`;
+}
+
+function updateStats() {
+  document.getElementById('stPhrases').textContent = stats.phrases;
+  document.getElementById('stWords').textContent = stats.words;
+  document.getElementById('stRepeats').textContent = stats.repeats;
+}
+
+// ─── Countdown ring ───────────────────────────────────────────────────────────
+const CIRC = 2 * Math.PI * 24; // ~150.8
+
+function startCountdown(secs, label, cb) {
+  clearCountdown();
+  if (!running || stopped) return;
+
+  const ring = document.getElementById('countdownRing');
+  const num  = document.getElementById('countdownNum');
+  const text = document.getElementById('countdownText');
+  const fill = document.getElementById('ringFill');
+
+  ring.classList.add('visible');
+  text.textContent = label;
+  fill.style.strokeDasharray = CIRC;
+
+  let elapsed = 0;
+  const total = secs * 1000;
+  const step = 50;
+
+  countdownInterval = setInterval(() => {
+    if (paused) return;
+    elapsed += step;
+    const remaining = Math.max(0, total - elapsed);
+    const pct = remaining / total;
+    fill.style.strokeDashoffset = CIRC * (1 - pct);
+    num.textContent = (remaining / 1000).toFixed(1);
+
+    if (elapsed >= total) {
+      clearCountdown();
+      cb();
+    }
+  }, step);
+}
+
+function clearCountdown() {
+  clearInterval(countdownInterval);
+  countdownInterval = null;
+  document.getElementById('countdownRing').classList.remove('visible');
+  document.getElementById('countdownText').textContent = '';
+}
+
+// ─── Timer ────────────────────────────────────────────────────────────────────
+function startTimer() {
+  timerInterval = setInterval(() => {
+    if (!startTime || paused) return;
+    const s = Math.floor((Date.now() - startTime) / 1000);
+    document.getElementById('stTime').textContent = s < 60 ? s + 's' : Math.floor(s/60) + 'm ' + (s%60) + 's';
+  }, 500);
+}
+function stopTimer() { clearInterval(timerInterval); }
+
+// ─── Settings Modal ───────────────────────────────────────────────────────────
+function openSettings() {
+  syncSettingsUI();
+  document.getElementById('settingsModal').classList.add('open');
+}
+function closeSettings() {
+  document.getElementById('settingsModal').classList.remove('open');
+}
+function resetSettings() {
+  if (!confirm('Reset all settings to defaults?')) return;
+  cfg = { ...defaultSettings };
+  saveToStorage();
+  syncSettingsUI();
+  syncSpeedUI();
+  showToast('↺ Settings reset to defaults');
+}
+
+function saveSettings() {
+  cfg.wordsPerPhrase = parseInt(document.getElementById('sWords').value);
+  cfg.repeatTimes    = parseInt(document.getElementById('sRepeats').value);
+  cfg.pauseBetweenRepeats = parseFloat(document.getElementById('sPauseBetween').value);
+  cfg.pauseAfterPhrase    = parseFloat(document.getElementById('sNextPhrase').value);
+  cfg.commaPause          = parseFloat(document.getElementById('sComma').value);
+  cfg.rate  = parseFloat(document.getElementById('sRate').value);
+  cfg.pitch = parseFloat(document.getElementById('sPitch').value);
+  saveToStorage();
+  closeSettings();
+  showToast('✓ Settings saved!');
+}
+
+function syncSettingsUI() {
+  const s = id => document.getElementById(id);
+  s('sWords').value    = cfg.wordsPerPhrase;  s('sWordsVal').textContent    = cfg.wordsPerPhrase;
+  s('sRepeats').value  = cfg.repeatTimes;     s('sRepeatsVal').textContent  = cfg.repeatTimes;
+  s('sPauseBetween').value = cfg.pauseBetweenRepeats; s('sPauseBetweenVal').textContent = cfg.pauseBetweenRepeats + 's';
+  s('sNextPhrase').value   = cfg.pauseAfterPhrase;    s('sNextPhraseVal').textContent   = cfg.pauseAfterPhrase + 's';
+  s('sComma').value    = cfg.commaPause;      s('sCommaVal').textContent    = cfg.commaPause + 's';
+  s('sRate').value     = cfg.rate;            s('sRateVal').textContent     = cfg.rate;
+  s('sPitch').value    = cfg.pitch;           s('sPitchVal').textContent    = cfg.pitch;
+  buildVoiceCards();
+}
+
+// Live slider updates
+['sWords','sRepeats','sPauseBetween','sNextPhrase','sComma','sRate','sPitch'].forEach(id => {
+  const el = document.getElementById(id);
+  const val = document.getElementById(id + 'Val');
+  el.addEventListener('input', () => {
+    const v = parseFloat(el.value);
+    val.textContent = ['sPauseBetween','sNextPhrase','sComma'].includes(id) ? v + 's' : v;
+  });
+});
+
+// Close on overlay click
+document.getElementById('settingsModal').addEventListener('click', (e) => {
+  if (e.target === document.getElementById('settingsModal')) closeSettings();
+});
+
+// ─── Toast ────────────────────────────────────────────────────────────────────
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+// ─── Keyboard shortcuts ───────────────────────────────────────────────────────
+document.addEventListener('keydown', (e) => {
+  if (e.target === textArea) return;
+  if (e.code === 'Space' && running) { e.preventDefault(); togglePause(); }
+  if (e.code === 'KeyR' && running)  { replayPhrase(); }
+  if (e.code === 'ArrowRight' && running) { e.preventDefault(); nextPhrase(); }
+  if (e.code === 'ArrowLeft' && running)  { e.preventDefault(); prevPhrase(); }
+  if (e.code === 'ArrowUp' && running)    { e.preventDefault(); replayPhrase(); showToast('↑ Replaying phrase'); }
+  if (e.code === 'ArrowDown' && running)  { e.preventDefault(); nextPhrase(); }
+  if (e.code === 'Escape') { if (running) stopDictation(); else { closeSettings(); closeHistory(); } }
+});
+
+// ─── History (localStorage) ───────────────────────────────────────────────────
+function loadHistory() {
+  try { return JSON.parse(localStorage.getItem('voxen_history') || '[]'); } catch(e) { return []; }
+}
+function saveHistory(sessions) {
+  localStorage.setItem('voxen_history', JSON.stringify(sessions));
+}
+function saveHistorySession(text) {
+  const sessions = loadHistory();
+  const wordCount = text.trim().split(/\s+/).filter(Boolean).length;
+  const phraseCount = buildPhrases(text).length;
+  sessions.unshift({
+    id: Date.now(),
+    date: new Date().toLocaleString(),
+    text: text,
+    wordCount,
+    phraseCount,
+    speed: cfg.rate,
+    repeats: cfg.repeatTimes
+  });
+  // Keep last 50 sessions
+  saveHistory(sessions.slice(0, 50));
+}
+function openHistory() {
+  renderHistory();
+  document.getElementById('historyModal').classList.add('open');
+}
+function closeHistory() {
+  document.getElementById('historyModal').classList.remove('open');
+}
+function clearHistory() {
+  if (!confirm('Clear all dictation history?')) return;
+  localStorage.removeItem('voxen_history');
+  renderHistory();
+  showToast('History cleared');
+}
+function deleteHistoryEntry(id) {
+  const sessions = loadHistory().filter(s => s.id !== id);
+  saveHistory(sessions);
+  renderHistory();
+}
+function loadFromHistory(text) {
+  textArea.value = text;
+  textArea.dispatchEvent(new Event('input'));
+  closeHistory();
+  showToast('Text loaded from history');
+}
+function renderHistory() {
+  const body = document.getElementById('historyBody');
+  const sessions = loadHistory();
+  if (!sessions.length) {
+    body.innerHTML = '<p style="color:var(--text3);font-size:14px;text-align:center;padding:20px 0;">No sessions yet. Start a dictation to record history.</p>';
+    return;
+  }
+  body.innerHTML = sessions.map(s => `
+    <div class="history-entry">
+      <div class="history-meta">
+        <span class="history-date">${s.date}</span>
+        <div class="history-badges">
+          <span class="history-badge">${s.wordCount} words</span>
+          <span class="history-badge">${s.phraseCount} phrases</span>
+          <span class="history-badge teal">${s.speed}× speed</span>
+          <span class="history-badge teal">×${s.repeats} repeats</span>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button class="history-del" title="Load this text" onclick="loadFromHistory(${JSON.stringify(s.text).replace(/'/g,"\\'")})" style="color:var(--gold2);font-size:13px;padding:3px 8px;border:1px solid rgba(201,150,58,0.2);border-radius:6px;">Load</button>
+          <button class="history-del" onclick="deleteHistoryEntry(${s.id})">✕</button>
+        </div>
+      </div>
+      <div class="history-text">${s.text.replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div>
+    </div>
+  `).join('');
+}
+
+document.getElementById('historyModal').addEventListener('click', (e) => {
+  if (e.target === document.getElementById('historyModal')) closeHistory();
+});
+
+// ─── Double-click setting values to edit inline ────────────────────────────────
+function makeSettingValEditable(valId, sliderId, suffix, min, max, step) {
+  const valEl = document.getElementById(valId);
+  valEl.title = 'Double-click to type a value';
+  valEl.addEventListener('dblclick', () => {
+    const current = parseFloat(document.getElementById(sliderId).value);
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.className = 'setting-val-input';
+    input.value = current;
+    input.min = min; input.max = max; input.step = step;
+    valEl.replaceWith(input);
+    input.focus(); input.select();
+    function commit() {
+      let v = parseFloat(input.value);
+      if (isNaN(v)) v = current;
+      v = Math.min(max, Math.max(min, v));
+      // round to step precision
+      const dec = (step.toString().split('.')[1] || '').length;
+      v = parseFloat(v.toFixed(dec));
+      document.getElementById(sliderId).value = v;
+      const newSpan = document.createElement('span');
+      newSpan.className = 'setting-val';
+      newSpan.id = valId;
+      newSpan.textContent = suffix ? v + suffix : v;
+      input.replaceWith(newSpan);
+      makeSettingValEditable(valId, sliderId, suffix, min, max, step);
+    }
+    input.addEventListener('blur', commit);
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') { input.value = current; commit(); } });
+  });
+}
+
+function initEditableVals() {
+  makeSettingValEditable('sWordsVal',       'sWords',       '',  2,   10,  1);
+  makeSettingValEditable('sRepeatsVal',     'sRepeats',     '',  1,   20,  1);
+  makeSettingValEditable('sPauseBetweenVal','sPauseBetween','s', 0,   30,  0.5);
+  makeSettingValEditable('sNextPhraseVal',  'sNextPhrase',  's', 0,   60,  0.5);
+  makeSettingValEditable('sCommaVal',       'sComma',       's', 0,   10,  0.5);
+  makeSettingValEditable('sRateVal',        'sRate',        '',  0.1, 4,   0.05);
+  makeSettingValEditable('sPitchVal',       'sPitch',       '',  0.1, 2,   0.05);
+}
+
+// ─── Init ────────────────────────────────────────────────────────────────────
+syncSettingsUI();
+syncSpeedUI();
+initEditableVals();
+</script>
+</body>
+</html>
